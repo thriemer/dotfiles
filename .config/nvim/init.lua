@@ -252,14 +252,6 @@ vim.api.nvim_create_autocmd("LspAttach", {
 
 vim.cmd("set completeopt+=noselect")
 
--- Treesitter highlighting for Rust and TOML (parsers come from Nix)
-vim.api.nvim_create_autocmd("FileType", {
-	pattern = { "rust", "toml" },
-	callback = function()
-		vim.treesitter.start()
-	end,
-})
-
 require("oil").setup()
 require("crates").setup()
 require("smear_cursor").setup()
