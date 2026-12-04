@@ -135,11 +135,28 @@ vim.pack.add({
 	-- completion
 	{ src = "https://github.com/hrsh7th/nvim-cmp" }, -- The completion engine
 	{ src = "https://github.com/hrsh7th/cmp-nvim-lsp" }, -- LSP as a completion source
-	{ src = "https://github.com/hrsh7th/cmp-buffer" }, -- Suggests words from open buffers
+	{ src = "https://github.com/hrsh7th/cmp-nvim-lsp-signature-help" }, -- Function signature while typing a call
 	{ src = "https://github.com/hrsh7th/cmp-path" }, -- Suggests file system paths
-	{ src = "https://github.com/L3MON4D3/LuaSnip", name = "luasnip" }, -- Snippet engine (optional but recommended)
-	{ src = "https://github.com/saadparwaiz1/cmp_luasnip" }, -- Snippets as a completion source
+	{ src = "https://github.com/L3MON4D3/LuaSnip", name = "luasnip" }, -- Snippet engine, needed to expand LSP snippets
 	{ src = "https://github.com/jake-stewart/multicursor.nvim" },
+})
+
+vim.lsp.config("rust_analyzer", {
+	settings = {
+		["rust-analyzer"] = {
+			cargo = { allFeatures = true },
+			-- clippy explains idiomatic alternatives, a good learning source
+			check = { command = "clippy" },
+			completion = {
+				-- suggest items that are not imported yet and add the `use`
+				autoimport = { enable = true },
+				-- the most relevant matches only
+				limit = 50,
+				-- no `.if`, `.match` and similar postfix snippets
+				postfix = { enable = false },
+			},
+		},
+	},
 })
 
 vim.lsp.enable({
@@ -157,8 +174,27 @@ vim.api.nvim_create_autocmd("LspAttach", {
 		local client = vim.lsp.get_client_by_id(ev.data.client_id)
 		local capabilities = require("cmp_nvim_lsp").default_capabilities()
 		client.server_capabilities = vim.tbl_deep_extend("force", client.server_capabilities, capabilities)
+		-- Inlay hints: inferred types and parameter names
+		if client.server_capabilities.inlayHintProvider then
+			vim.lsp.inlay_hint.enable(true, { bufnr = ev.buf })
+		end
 		-- LSP keymaps
 		local opts = { buffer = ev.buf }
+		vim.keymap.set("n", "<leader>ih", function()
+			vim.lsp.inlay_hint.enable(not vim.lsp.inlay_hint.is_enabled({ bufnr = ev.buf }), { bufnr = ev.buf })
+		end, vim.tbl_extend("force", opts, { desc = "Toggle [i]nlay [h]ints" }))
+		vim.keymap.set(
+			{ "i", "s" },
+			"<C-s>",
+			vim.lsp.buf.signature_help,
+			vim.tbl_extend("force", opts, { desc = "Signature help" })
+		)
+		vim.keymap.set(
+			"n",
+			"gy",
+			vim.lsp.buf.type_definition,
+			vim.tbl_extend("force", opts, { desc = "Go to t[y]pe definition" })
+		)
 		vim.keymap.set(
 			"n",
 			"gd",
@@ -216,10 +252,19 @@ vim.api.nvim_create_autocmd("LspAttach", {
 
 vim.cmd("set completeopt+=noselect")
 
+-- Treesitter highlighting for Rust and TOML (parsers come from Nix)
+vim.api.nvim_create_autocmd("FileType", {
+	pattern = { "rust", "toml" },
+	callback = function()
+		vim.treesitter.start()
+	end,
+})
+
 require("oil").setup()
 require("crates").setup()
 require("smear_cursor").setup()
 require("mini.pick").setup()
+require("mini.extra").setup()
 require("which-key").add({
 	{ "<leader>s", group = "Search" },
 	{ "<leader>c", group = "Code" },
@@ -302,11 +347,28 @@ cmp.setup({
 		["<C-e>"] = cmp.mapping.abort(),
 		["<CR>"] = cmp.mapping.confirm({ select = false }), -- Set to `true` to auto-select first item
 	}),
+	-- rust-analyzer ranks its suggestions by context (expected type, receiver);
+	-- sort_text makes cmp respect that order.
+	sorting = {
+		comparators = {
+			cmp.config.compare.exact,
+			cmp.config.compare.score,
+			cmp.config.compare.sort_text,
+			cmp.config.compare.recently_used,
+			cmp.config.compare.locality,
+			cmp.config.compare.length,
+			cmp.config.compare.order,
+		},
+	},
 	sources = cmp.config.sources({
-		{ name = "nvim_lsp" },
-		{ name = "luasnip" },
-	}, {
-		{ name = "buffer" },
+		{
+			name = "nvim_lsp",
+			-- hide snippet entries (scaffolds like `fn`, `impl`); function calls still expand
+			entry_filter = function(entry)
+				return entry:get_kind() ~= require("cmp.types").lsp.CompletionItemKind.Snippet
+			end,
+		},
+		{ name = "nvim_lsp_signature_help" },
 		{ name = "path" },
 	}),
 })
@@ -319,6 +381,37 @@ vim.keymap.set("n", "<leader>e", ":Oil<CR>", { desc = "Open File [E]xplorer" })
 vim.keymap.set("n", "<leader>sf", ":Pick files<CR>", { desc = "[S]earch [f]iles" })
 vim.keymap.set("n", "<leader>sg", ":Pick grep_live<CR>", { desc = "[S]earch [G]rep" })
 vim.keymap.set("n", "<leader>sb", ":Pick buffers<CR>", { desc = "[S]earch [b]uffer" })
+vim.keymap.set("n", "<leader>sh", ":Pick help<CR>", { desc = "[S]earch [h]elp" })
+vim.keymap.set("n", "<leader>sd", function()
+	require("mini.extra").pickers.diagnostic()
+end, { desc = "[S]earch [d]iagnostics" })
+vim.keymap.set("n", "<leader>ss", function()
+	require("mini.extra").pickers.lsp({ scope = "document_symbol" })
+end, { desc = "[S]earch document [s]ymbols" })
+-- Workspace symbols. rust-analyzer understands query modifiers:
+--   `#` only types, `*` include dependencies and std, e.g. `*#HashMap` or `*retain`
+vim.keymap.set("n", "<leader>sS", function()
+	local pickers = require("mini.extra").pickers
+	local ok = pcall(pickers.lsp, { scope = "workspace_symbol_live" })
+	if not ok then
+		pickers.lsp({ scope = "workspace_symbol" })
+	end
+end, { desc = "[S]earch workspace [S]ymbols" })
+
+-- Cargo.toml: dependency versions, features and docs from crates.nvim
+vim.api.nvim_create_autocmd("BufRead", {
+	pattern = "Cargo.toml",
+	callback = function(ev)
+		local crates = require("crates")
+		local o = function(desc)
+			return { buffer = ev.buf, desc = desc }
+		end
+		vim.keymap.set("n", "<leader>cv", crates.show_versions_popup, o("Crate [v]ersions"))
+		vim.keymap.set("n", "<leader>cf", crates.show_features_popup, o("Crate [f]eatures"))
+		vim.keymap.set("n", "<leader>cd", crates.show_dependencies_popup, o("Crate [d]ependencies"))
+		vim.keymap.set("n", "<leader>cu", crates.upgrade_crate, o("Crate [u]pgrade"))
+	end,
+})
 
 require("flash").setup({
 	-- ENABLING WHOLE-DOCUMENT SEARCH (across windows)

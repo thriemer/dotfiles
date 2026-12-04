@@ -457,6 +457,9 @@ in {
       enable = true;
       defaultEditor = true;
       #  package = inputs.neovim-nightly-overlay.packages.${pkgs.stdenv.hostPlatform.system}.default;
+      configure.packages.treesitter.start = [
+        (pkgs.vimPlugins.nvim-treesitter.withPlugins (p: [p.rust p.toml]))
+      ];
     };
     nix-ld = {
       enable = true;
