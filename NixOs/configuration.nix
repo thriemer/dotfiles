@@ -415,6 +415,8 @@ in {
       nil
       basedpyright
       vtsls
+      tailwindcss-language-server
+      vscode-langservers-extracted # cssls, html, jsonls, eslint
 
       # Uni
       typst

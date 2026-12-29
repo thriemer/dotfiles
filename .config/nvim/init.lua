@@ -76,7 +76,15 @@ vim.keymap.set("v", "<A-j>", ":m '>+1<CR>gv=gv", { desc = "Move selection down" 
 vim.keymap.set("v", "<A-k>", ":m '<-2<CR>gv=gv", { desc = "Move selection up" })
 
 -- Open the hover when jumping to diagnostics
-vim.diagnostic.config({ jump = { float = true } })
+vim.diagnostic.config({
+	jump = {
+		on_jump = function(diagnostic, bufnr)
+			if diagnostic then
+				vim.diagnostic.open_float({ bufnr = bufnr, scope = "cursor", focus = false })
+			end
+		end,
+	},
+})
 
 -- Exit terminal mode in the builtin terminal with a shortcut that is a bit easier
 -- for people to discover. Otherwise, you normally need to press <C-\><C-n>, which
@@ -135,7 +143,6 @@ vim.pack.add({
 	-- completion
 	{ src = "https://github.com/hrsh7th/nvim-cmp" }, -- The completion engine
 	{ src = "https://github.com/hrsh7th/cmp-nvim-lsp" }, -- LSP as a completion source
-	{ src = "https://github.com/hrsh7th/cmp-nvim-lsp-signature-help" }, -- Function signature while typing a call
 	{ src = "https://github.com/hrsh7th/cmp-path" }, -- Suggests file system paths
 	{ src = "https://github.com/L3MON4D3/LuaSnip", name = "luasnip" }, -- Snippet engine, needed to expand LSP snippets
 	{ src = "https://github.com/jake-stewart/multicursor.nvim" },
@@ -150,13 +157,25 @@ vim.lsp.config("rust_analyzer", {
 			completion = {
 				-- suggest items that are not imported yet and add the `use`
 				autoimport = { enable = true },
-				-- the most relevant matches only
-				limit = 50,
 				-- no `.if`, `.match` and similar postfix snippets
 				postfix = { enable = false },
 			},
 		},
 	},
+})
+
+-- Solid uses classList for conditional classes
+vim.lsp.config("tailwindcss", {
+	settings = {
+		tailwindCSS = {
+			classAttributes = { "class", "className", "classList" },
+		},
+	},
+})
+
+-- snippet support etc. from cmp, needed for cssls/jsonls/html completion
+vim.lsp.config("*", {
+	capabilities = require("cmp_nvim_lsp").default_capabilities(),
 })
 
 vim.lsp.enable({
@@ -167,13 +186,16 @@ vim.lsp.enable({
 	"basedpyright",
 	"harper_ls",
 	"vtsls",
+	"tailwindcss",
+	"cssls",
+	"html",
+	"jsonls",
+	"eslint",
 })
 
 vim.api.nvim_create_autocmd("LspAttach", {
 	callback = function(ev)
 		local client = vim.lsp.get_client_by_id(ev.data.client_id)
-		local capabilities = require("cmp_nvim_lsp").default_capabilities()
-		client.server_capabilities = vim.tbl_deep_extend("force", client.server_capabilities, capabilities)
 		-- Inlay hints: inferred types and parameter names
 		if client.server_capabilities.inlayHintProvider then
 			vim.lsp.inlay_hint.enable(true, { bufnr = ev.buf })
@@ -237,14 +259,18 @@ vim.api.nvim_create_autocmd("LspAttach", {
 		vim.keymap.set(
 			"n",
 			"<leader>dp",
-			vim.diagnostic.goto_prev,
+			function()
+				vim.diagnostic.jump({ count = -1 })
+			end,
 			vim.tbl_extend("force", opts, { desc = "Previous diagnostic" })
 		)
 
 		vim.keymap.set(
 			"n",
 			"<leader>dn",
-			vim.diagnostic.goto_next,
+			function()
+				vim.diagnostic.jump({ count = 1 })
+			end,
 			vim.tbl_extend("force", opts, { desc = "Next diagnostic" })
 		)
 	end,
@@ -291,6 +317,7 @@ require("conform").setup({
 		lua = { "stylua" },
 		javascript = { "prettierd" },
 		javascriptreact = { "prettierd" },
+		typescript = { "prettierd" },
 		typescriptreact = { "prettierd" },
 		css = { "prettierd" },
 		markdown = { "prettierd" },
@@ -360,7 +387,6 @@ cmp.setup({
 				return entry:get_kind() ~= require("cmp.types").lsp.CompletionItemKind.Snippet
 			end,
 		},
-		{ name = "nvim_lsp_signature_help" },
 		{ name = "path" },
 	}),
 })
