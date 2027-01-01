@@ -12,6 +12,7 @@ in {
   imports = [
     # Include the results of the hardware scan.
     ./hardware-configuration.nix
+    ./llama-cpp.nix
   ];
 
   nix = {
@@ -384,7 +385,6 @@ in {
       gcc
       git
       git-credential-manager
-      (llama-cpp.override {cudaSupport = true;})
       # jetbrains.idea
       temurin-bin
       jetbrains.rust-rover
