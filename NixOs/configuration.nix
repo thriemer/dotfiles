@@ -384,6 +384,7 @@ in {
       gcc
       git
       git-credential-manager
+      (llama-cpp.override {cudaSupport = true;})
       # jetbrains.idea
       temurin-bin
       jetbrains.rust-rover
