@@ -20,7 +20,7 @@ in {
       healthCheckTimeout = 300; # seconds a model may take to load
       globalTTL = 600; # unload after 10 idle minutes
       apiKeys = ["sk-linus-x1-llama"];
-      models."default".cmd = "${llama-server} --host 127.0.0.1 --port \${PORT} -m ${modelDir}/Gemma4-26B-A4B-Uncensored-HauhauCS-Balanced-Q4_K_M.gguf";
+      models."default".cmd = "${llama-server} --host 127.0.0.1 --port \${PORT} -m ${modelDir}/Gemma4-26B-A4B-Uncensored-HauhauCS-Balanced-Q4_K_M.gguf -sysf ${modelDir}/sysf --mmproj ${modelDir}/mmproj-Gemma4-26B-A4B-Uncensored-HauhauCS-Balanced-f16.gguf";
     };
   };
 
